@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Portfolio Rebalancer</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&family=Spectral:wght@500;700&display=swap">
+<style>
+:root{--bg:#f3f5f8;--card:#fff;--ink:#14213d;--mut:#5b6678;--line:#dce2ea;--acc:#0f766e;--bad:#b42318;--ok:#067647;--chip:#eef2f7;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1522;--card:#161f31;--ink:#e8edf6;--mut:#9aa6ba;--line:#27324a;--acc:#4fd1c5;--bad:#ff8a7a;--ok:#5ad19a;--chip:#1d283d}}
+:root[data-theme="dark"]{--bg:#0e1522;--card:#161f31;--ink:#e8edf6;--mut:#9aa6ba;--line:#27324a;--acc:#4fd1c5;--bad:#ff8a7a;--ok:#5ad19a;--chip:#1d283d}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Instrument Sans",system-ui,sans-serif}
+main{max-width:880px;margin:0 auto;padding:20px 16px 48px}
+h1,h2{font-family:Spectral,Georgia,serif;margin:0}
+h1{font-size:28px;line-height:1.15}
+h2{font-size:19px;margin:28px 0 10px}
+.sub{color:var(--mut);margin:6px 0 0;max-width:60ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+label{display:flex;flex-direction:column;font-size:13px;color:var(--mut);gap:3px}
+input[type=number]{font:inherit;padding:7px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);width:100%}
+.chk{flex-direction:row;align-items:center;gap:8px;color:var(--ink)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.kpi b{display:block;font:700 26px Spectral,Georgia,serif}
+.kpi span{font-size:13px;color:var(--mut)}
+.up{color:var(--ok)}.dn{color:var(--bad)}
+.row{margin:10px 0}.row>div:first-child{font-size:13px;color:var(--mut);margin-bottom:3px}
+.bar{display:flex;height:30px;border-radius:6px;overflow:hidden;background:var(--chip)}
+.bar i{display:flex;align-items:center;justify-content:center;font:600 11px "Instrument Sans";color:#fff;font-style:normal;min-width:0}
+.leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--mut);margin-top:8px}
+.leg s{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;text-decoration:none}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;min-width:560px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}th{font-weight:600;color:var(--mut);font-size:13px}
+td.why{white-space:normal;text-align:left;min-width:220px;color:var(--mut)}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;font-weight:600;background:var(--chip)}
+.pass{color:var(--ok)}.fail{color:var(--bad)}
+ul{margin:6px 0 0;padding-left:18px;color:var(--mut)}
+pre{overflow:auto;font-size:12px;background:var(--chip);padding:10px;border-radius:6px;max-height:320px}
+summary{cursor:pointer;font-weight:600;margin-top:14px}
+.msg{padding:14px;border-radius:8px;background:var(--chip);color:var(--bad);font-weight:600}
+small{color:var(--mut)}
+</style></head><body><main>
+<h1>Portfolio Rebalancer</h1>
+<p class="sub">Sample multi-asset portfolio, KES 15M. Set your limits and the tool finds the highest Sharpe ratio that respects every one of them, then lists the trades.</p>
+
+<h2>Limits</h2>
+<div class="card"><div class="grid">
+<label>Quoted equities max (%)<input id="capE" type="number" value="35" step="0.5"></label>
+<label>Banking max (%)<input id="capB" type="number" value="25" step="0.5"></label>
+<label>Offshore max, RBA (%)<input id="capO" type="number" value="15" step="0.5"></label>
+<label>Beta below<input id="capBeta" type="number" value="0.75" step="0.05"></label>
+<label>Band around target (± pts)<input id="band" type="number" value="3" step="0.5"></label>
+<label>Money market max (%)<input id="capM" type="number" value="15" step="0.5"></label>
+<label>Risk-free rate (%)<input id="rf" type="number" value="8.75" step="0.05"></label>
+<label>Equity round-trip cost (%)<input id="cost" type="number" value="2.1" step="0.1"></label>
+</div>
+<div class="grid" style="margin-top:12px">
+<label class="chk"><input id="noBuy" type="checkbox" checked>No equity purchases</label>
+<label class="chk"><input id="holdU" type="checkbox" checked>Don’t redeem Dollar fund (30-day notice)</label>
+<label class="chk"><input id="net" type="checkbox">Returns are before 2.32% fund fee</label>
+</div></div>
+
+<div id="out"></div>
+
+<h2>Read before using</h2>
+<div class="card"><ul>
+<li>Expected returns, volatilities and correlations are the inputs supplied for this demo. Results are only as good as those estimates.</li>
+<li>The stated benchmark (60% NASI / 40% T-bill) implies about 60% equities, but the target weights hold 35%. Decide which is the real mandate.</li>
+<li>The RBA deposit and cash caps can’t be tested without the funds’ holdings. If the Money Market Fund counts as cash, 15% breaches the 5% cap.</li>
+<li>Tax assumes listed NSE shares are CGT-exempt, per the portfolio file. Confirm with a tax adviser. This is a demonstration, not investment advice.</li>
+</ul></div>
+</main>
+<script>
+const A=[
+{t:"FIF",n:"Fixed Income Fund",px:108.5,u:38000,tw:.35,er:.112,vol:.032,b:.08,f:1,adv:50e6},
+{t:"MMF",n:"Money Market Fund",px:1,u:2100000,tw:.15,er:.1055,vol:.006,b:.01,f:1,adv:100e6},
+{t:"USD_MMF",n:"Dollar Fund",px:1359.96,u:1383.12,tw:.15,er:.052,vol:.048,b:-.05,f:1,adv:25e6},
+{t:"EQTY.KE",n:"Equity Group",px:94.75,u:34000,tw:.15,er:.185,vol:.245,b:1.28,q:1,k:68.5,adv:48.95e6},
+{t:"KCB.KE",n:"KCB",px:85,u:24500,tw:.10,er:.192,vol:.268,b:1.35,q:1,k:59,adv:25986795},
+{t:"SCOM.KE",n:"Safaricom",px:33,u:48242,tw:.10,er:.16,vol:.21,b:1.12,q:1,k:28.4,adv:81.18e6}];
+const C=[[1,.42,-.08,.12,.10,.15],[.42,1,-.05,.03,.02,.04],[-.08,-.05,1,-.18,-.16,-.14],[.12,.03,-.18,1,.78,.54],[.10,.02,-.16,.78,1,.51],[.15,.04,-.14,.54,.51,1]];
+const COL=["#0f766e","#5eaaa8","#8b9bb4","#b45309","#e0a030","#4f46e5"];
+const $=id=>document.getElementById(id),v=id=>parseFloat($(id).value),sum=a=>a.reduce((x,y)=>x+y,0);
+const P=(x,d=1)=>(x*100).toFixed(d)+"%",K=x=>Math.round(x).toLocaleString("en-US");
+function inp(){return{capE:v("capE")/100,capB:v("capB")/100,capO:v("capO")/100,capBeta:v("capBeta"),band:v("band")/100,capM:v("capM")/100,rf:v("rf")/100,cost:v("cost")/100,noBuy:$("noBuy").checked,holdU:$("holdU").checked,net:$("net").checked,m:.001}}
+function stats(w,o){const er=A.map((a,i)=>a.er-(o.net&&a.f?.0232:0));let r=0,va=0,b=0;
+ for(let i=0;i<6;i++){r+=w[i]*er[i];b+=w[i]*A[i].b;for(let j=0;j<6;j++)va+=w[i]*w[j]*A[i].vol*A[j].vol*C[i][j]}
+ const s=Math.sqrt(va),te=Math.sqrt((b-.6)**2*.0225+Math.max(va-b*b*.0225,0));
+ return{r,s,b,sh:(r-o.rf)/s,so:(r-o.rf)/(.694*s),dd:-1.218*s,te}}
+function solve(o,w0){const lo=A.map(a=>Math.max(0,a.tw-o.band)),hi=A.map(a=>a.tw+o.band);
+ hi[1]=Math.min(hi[1],o.capM);hi[2]=Math.min(hi[2],o.capO-o.m);
+ if(o.holdU)lo[2]=Math.max(lo[2],w0[2]);
+ if(o.noBuy)for(const i of[3,4,5])hi[i]=Math.min(hi[i],w0[i]);
+ const ok=w=>w.every((x,i)=>x>=lo[i]-1e-12&&x<=hi[i]+1e-12)&&w[3]+w[4]+w[5]<=o.capE-o.m&&w[3]+w[4]<=o.capB-o.m&&stats(w,o).b<o.capBeta;
+ let best=null,bs=-9;
+ for(let n=0;n<50000;n++){const w=[];let s=0;for(let i=0;i<5;i++){w[i]=lo[i]+Math.random()*(hi[i]-lo[i]);s+=w[i]}w[5]=1-s;
+  if(ok(w)){const q=stats(w,o).sh;if(q>bs){bs=q;best=w}}}
+ if(!best)return null;
+ for(const st of[.01,.005,.0025,.001,.0005,.0002]){let imp=true;
+  while(imp){imp=false;for(let i=0;i<6;i++)for(let j=0;j<6;j++)if(i!=j){const w=best.slice();w[i]+=st;w[j]-=st;
+   if(ok(w)){const q=stats(w,o).sh;if(q>bs+1e-9){bs=q;best=w;imp=true}}}}}
+ return best}
+function plan(w,o){const mv=A.map(a=>a.u*a.px),N0=sum(mv);let cost=0,tr=[],turn=0;
+ for(let it=0;it<6;it++){const N1=N0-cost;turn=0;A.forEach((a,i)=>{if(a.q){const x=w[i]*N1-mv[i];tr[i]=Math.abs(x)<.002*N0?0:Math.round(x/a.px);turn+=Math.abs(tr[i]*a.px)}});cost=turn*o.cost/2}
+ const N1=N0-cost;let cash=-cost;A.forEach((a,i)=>{if(a.q)cash-=tr[i]*a.px});
+ const d=[0,0,0];d[1]=w[1]*N1-mv[1];d[2]=o.holdU?0:w[2]*N1-mv[2];d[0]=cash-d[1]-d[2];
+ const u=A.map((a,i)=>a.q?a.u+tr[i]:a.u+d[i]/a.px),mv1=u.map((x,i)=>x*A[i].px),N2=sum(mv1);
+ return{tr,d,cost,turn,N0,w1:mv1.map(x=>x/N2),N2,u}}
+function run(){const o=inp(),mv0=A.map(a=>a.u*a.px),N0=sum(mv0),w0=mv0.map(x=>x/N0),tw=A.map(a=>a.tw);
+ const w=solve(o,w0);
+ if(!w){$("out").innerHTML='<h2>Result</h2><div class="msg">No portfolio satisfies every limit. Widen the band, raise a cap, or allow equity purchases.</div>';return}
+ const p=plan(w,o),pre=stats(w0,o),post=stats(p.w1,o),tg=stats(tw,o),w1=p.w1;
+ const eq=w1[3]+w1[4]+w1[5],bk=w1[3]+w1[4],off=w1[2],red=p.d.filter(x=>x<-1).length;
+ const rows=[];
+ A.forEach((a,i)=>{let sh,n,act;
+  if(a.q){sh=p.tr[i];n=sh*a.px;act=sh}else{n=p.d[i];sh=n/a.px;act=n}
+  if(Math.abs(n)<1)return;
+  const buy=n>0,why=a.q?(buy?"Adds to this holding.":(i==3?"Largest equity and bank-heavy; cut to meet the equity and banking caps.":"Highest beta holding; trimmed to meet caps.")):(i==0?"Absorbs the rest of the proceeds: best risk-adjusted use within the band.":i==1?"Brought to its target.":"Moves offshore exposure.");
+  rows.push(`<tr><td>${a.n}</td><td class="${buy?"pass":"fail"}">${buy?"Buy":"Sell"}</td><td>${a.q?K(Math.abs(sh)):Math.abs(sh).toLocaleString("en-US",{maximumFractionDigits:2})}</td><td>${K(Math.abs(n))}</td><td>${(buy?"+":"−")+P(Math.abs(n)/N0,2)}</td><td class="why">${why}</td></tr>`)});
+ const gain=A.reduce((s,a,i)=>s+(a.q&&p.tr[i]<0?-p.tr[i]*(a.px-a.k):0),0);
+ const chk=[["Quoted equities",P(eq,2),"≤ "+P(o.capE,0),eq<=o.capE,(o.capE-eq)*100],
+  ["Banking",P(bk,2),"≤ "+P(o.capB,0),bk<=o.capB,(o.capB-bk)*100],
+  ["Offshore USD (RBA)",P(off,2),"≤ "+P(o.capO,0),off<=o.capO,(o.capO-off)*100],
+  ["Portfolio beta",post.b.toFixed(3),"< "+o.capBeta,post.b<o.capBeta,o.capBeta-post.b],
+  ["Fund withdrawals",red+" planned","1 free per fund",red<=3,null]];
+ const ch=chk.map(c=>`<tr><td>${c[0]}</td><td>${c[1]}</td><td>${c[2]}</td><td>${c[4]==null?"KES 0 fees":(c[4]).toFixed(2)+(c[0]=="Portfolio beta"?"":" pts")}</td><td class="${c[3]?"pass":"fail"}">${c[3]?"Pass":"Fail"}</td></tr>`).join("");
+ const dl=(a,b,f,inv)=>{const x=b-a,g=inv?x<0:x>0;return`<span class="${g?"up":"dn"}">${x>0?"+":""}${f(x)}</span>`};
+ const bar=(lab,ws)=>`<div class="row"><div>${lab}</div><div class="bar">${ws.map((x,i)=>`<i style="width:${x*100}%;background:${COL[i]}" title="${A[i].n} ${P(x)}">${x>.06?(x*100).toFixed(0)+"%":""}</i>`).join("")}</div></div>`;
+ const json={as_of:"2026-11-29",limits:o,proposed_trades:rows.length,pre:pre,post:post,weights_pre:w0,weights_post:w1,cost_kes:Math.round(p.cost),realized_gain_kes:Math.round(gain)};
+ $("out").innerHTML=`<h2>Result</h2>
+<div class="kpis card">
+<div class="kpi"><b>${pre.sh.toFixed(2)} → ${post.sh.toFixed(2)}</b><span>Sharpe ratio (${tg.sh.toFixed(2)} at exact targets)</span></div>
+<div class="kpi"><b>${P(pre.s)} → ${P(post.s)}</b><span>Volatility</span></div>
+<div class="kpi"><b>${P(pre.r)} → ${P(post.r)}</b><span>Expected return</span></div>
+<div class="kpi"><b>${pre.b.toFixed(2)} → ${post.b.toFixed(2)}</b><span>Beta</span></div>
+<div class="kpi"><b>${P(w0[3]+w0[4])} → ${P(bk)}</b><span>Banking weight</span></div>
+<div class="kpi"><b>KES ${K(p.cost)}</b><span>Trading cost (${P(p.cost/N0,2)} of NAV)</span></div></div>
+<h2>Allocation</h2><div class="card">${bar("Today",w0)}${bar("Proposed",w1)}${bar("Target",tw)}
+<div class="leg">${A.map((a,i)=>`<span><s style="background:${COL[i]}"></s>${a.n}</span>`).join("")}</div></div>
+<h2>Trades</h2><div class="card tw"><table><tr><th>Holding</th><th>Action</th><th>Units</th><th>KES</th><th>% of NAV</th><th style="text-align:left">Why</th></tr>${rows.join("")||'<tr><td colspan="6">No trades needed.</td></tr>'}</table>
+<small>Equity sales settle T+3, so subscribe to the funds once the cash clears. Use limit orders near VWAP. Sales are about 2% of daily turnover per name.</small></div>
+<h2>Limit check</h2><div class="card tw"><table><tr><th>Limit</th><th>Proposed</th><th>Rule</th><th>Buffer</th><th>Status</th></tr>${ch}</table></div>
+<h2>Other estimates</h2><div class="card"><ul>
+<li>Realized gains on equity sales: KES ${K(gain)}. Estimated tax: nil if listed-share gains are exempt.</li>
+<li>Sortino ${pre.so.toFixed(2)} → ${post.so.toFixed(2)}; max drawdown ${P(pre.dd)} → ${P(post.dd)}; tracking error ${P(pre.te)} → ${P(post.te)} (assumes NASI volatility of 15%).</li>
+<li>One-way turnover ${P(p.turn/N0)} of NAV. If the cost rate is really per side, trading cost roughly doubles.</li></ul>
+<details><summary>Proposal JSON</summary><pre>${JSON.stringify(json,(k,x)=>typeof x=="number"?+x.toFixed(4):x,1)}</pre></details></div>`}
+document.querySelectorAll("input").forEach(e=>e.addEventListener("input",run));run();
+</script></body></html>
